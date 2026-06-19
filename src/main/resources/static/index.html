@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FinTech Wealth Ledger</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <style>
+        body { background-color: #f4f6f9; font-family: sans-serif; }
+        .card { border: none; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+    </style>
+</head>
+<body>
+    <div class="container py-5">
+        <h1 class="mb-4 text-center text-primary">Personal Wealth & Ledger Management System</h1>
+        
+        <div class="card bg-primary text-white p-4 mb-4 text-center">
+            <h3>Total Net Worth</h3>
+            <h1 id="netWorthDisplay">$0.00 HKD</h1>
+        </div>
+
+        <div class="card p-4 mb-4">
+            <h4 class="mb-3 text-secondary">Add New Ledger Account</h4>
+            <form id="accountForm">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <input type="text" id="accName" class="form-control" placeholder="Account Name (e.g., Hang Seng Savings)" required>
+                    </div>
+                    <div class="col-md-3">
+                        <select id="accType" class="form-control" required>
+                            <option value="" disabled selected>Select Account Type</option>
+                            <option value="Asset">Asset</option>
+                            <option value="Liability">Liability</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <input type="number" step="0.01" id="accBalance" class="form-control" placeholder="Balance (HKD)" required>
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-success w-100">Add Account</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <div class="row" id="accountsContainer">
+            </div>
+    </div>
+
+    <script>
+        // 1. READ: Fetch accounts and net worth data to load the dashboard view
+        async function loadDashboard() {
+            try {
+                // Fetch all ledger accounts
+                const accountsResponse = await fetch('/api/accounts');
+                const accounts = await accountsResponse.json();
+                
+                const container = document.getElementById('accountsContainer');
+                container.innerHTML = ''; // Clear older static elements
+                
+                accounts.forEach(acc => {
+                    const isLiability = acc.balance < 0;
+                    const cardHtml = `
+                        <div class="col-md-4 mb-3" id="account-card-${acc.id}">
+                            <div class="card p-3 border-start border-4 ${isLiability ? 'border-danger' : 'border-success'} position-relative">
+                                <h5 class="text-muted text-uppercase small">${acc.accountType}</h5>
+                                <h4>${acc.accountName}</h4>
+                                <h3 class="${isLiability ? 'text-danger' : 'text-success'} mb-3">
+                                    $${parseFloat(acc.balance).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                </h3>
+                                <button class="btn btn-outline-danger btn-sm w-100" onclick="deleteAccount(${acc.id})">
+                                    Delete Account
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                    container.innerHTML += cardHtml;
+                });
+
+                // Fetch total aggregated net worth calculation from back-end logic
+                const nwResponse = await fetch('/api/accounts/net-worth');
+                const netWorth = await nwResponse.json();
+                document.getElementById('netWorthDisplay').innerText = 
+                    `$${parseFloat(netWorth).toLocaleString('en-US', { minimumFractionDigits: 2 })} HKD`;
+
+            } catch (error) {
+                console.error("Error connecting to backend API endpoints:", error);
+            }
+        }
+
+        // 2. CREATE: Intercept input form submission and transmit JSON payload to Spring Boot
+        document.getElementById('accountForm').addEventListener('submit', async (e) => {
+            e.preventDefault(); // Inhibit default HTML page reloading behavior
+
+            const accountData = {
+                accountName: document.getElementById('accName').value,
+                accountType: document.getElementById('accType').value,
+                balance: parseFloat(document.getElementById('accBalance').value)
+            };
+
+            try {
+                const response = await fetch('/api/accounts', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(accountData)
+                });
+
+                if (response.ok) {
+                    document.getElementById('accountForm').reset(); // Clear text inputs
+                    loadDashboard(); // Refresh application layout state automatically
+                } else {
+                    alert("Failed to save the new record to backend server database.");
+                }
+            } catch (error) {
+                console.error("Network communication error during POST execution:", error);
+            }
+        });
+
+        // 3. DELETE: Send database entry deletion request via API endpoint mapping
+        async function deleteAccount(id) {
+            if (confirm("Are you sure you want to remove this account from your ledger?")) {
+                try {
+                    const response = await fetch(`/api/accounts/${id}`, {
+                        method: 'DELETE'
+                    });
+                    if (response.ok) {
+                        loadDashboard(); // Clean runtime re-render on database mutation success
+                    } else {
+                        alert("Failed to delete the selected account from database.");
+                    }
+                } catch (error) {
+                    console.error("Network communication error during DELETE execution:", error);
+                }
+            }
+        }
+
+        // Execute layout generation routine immediately on initialization lifecycle
+        window.onload = loadDashboard;
+    </script>
+</body>
+</html>
